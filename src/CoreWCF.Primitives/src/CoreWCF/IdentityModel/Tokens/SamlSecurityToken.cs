@@ -12,10 +12,12 @@ namespace CoreWCF.IdentityModel.Tokens
 {
     public class SamlSecurityToken : SecurityToken
     {
-        private readonly ReadOnlyCollection<SecurityKey> _keys;
+        private ReadOnlyCollection<SecurityKey> _keys = new ReadOnlyCollection<SecurityKey>(new List<SecurityKey>());
         protected SamlSecurityToken()
         {
         }
+
+        internal void SetSecurityKeys(ReadOnlyCollection<SecurityKey> keys) => _keys = keys ?? new ReadOnlyCollection<SecurityKey>(new List<SecurityKey>());
 
         internal SamlSecurityToken(MSIdentitySAML.SamlSecurityToken samlSecurityToken, ReadOnlyCollection<SecurityKey> keys)
         {

@@ -31,7 +31,17 @@ namespace CoreWCF.Security
                 throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new SecurityTokenException(SR.Format(SR.SAMLUnableToLoadAssertion)));
             }
 
+            if (assertion.Signature == null)
+            {
+                throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new SecurityTokenException(SR.Format(SR.SAMLUnableToResolveSignatureKey, "issuer")));
+            }
+
             SecurityKeyIdentifier securityKeyIdentifier = CoreWCF.Security.SecurityUtils.CreateSecurityKeyIdentifier(assertion.Signature.KeyInfo);
+            if (securityKeyIdentifier == null)
+            {
+                throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new SecurityTokenException(SR.Format(SR.SAMLUnableToResolveSignatureKey, "issuer")));
+            }
+
             SecurityKey verificationKey = SamlSerializer.ResolveSecurityKey(securityKeyIdentifier, outOfBandTokenResolver); ;
             if (verificationKey == null)
             {
@@ -47,6 +57,7 @@ namespace CoreWCF.Security
                 throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new SecurityTokenException(SR.Format(SR.SamlSigningTokenNotFound)));
             }
 
+            var subjectKeys = new System.Collections.Generic.List<SecurityKey>();
             foreach (SamlStatement stmt in assertion.Statements)
             {
                 SamlSubjectStatement samlSubject = (SamlSubjectStatement)stmt;
@@ -55,13 +66,30 @@ namespace CoreWCF.Security
                 if (samlSubject.Subject.KeyInfo != null)
                 {
                     keyIdentifier = CoreWCF.Security.SecurityUtils.CreateSecurityKeyIdentifier(samlSubject.Subject.KeyInfo);
-                    securityToken = SamlSerializer.ResolveSecurityToken(securityKeyIdentifier, outOfBandTokenResolver);
+                    SecurityKey subjectKey = keyIdentifier != null ? SamlSerializer.ResolveSecurityKey(keyIdentifier, outOfBandTokenResolver) : null;
+                    if (subjectKey == null)
+                    {
+                        // Holder-of-key subjects whose key can't be resolved must not be treated as bearer tokens.
+                        throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new SecurityTokenException(SR.Format(SR.SamlUnableToExtractSubjectKey)));
+                    }
+
+                    securityToken = SamlSerializer.ResolveSecurityToken(keyIdentifier, outOfBandTokenResolver);
+                    subjectKeys.Add(subjectKey);
                 }
                 InternalSamlSubjectStatement internalSamlSubjectStatement = new InternalSamlSubjectStatement(samlSubject, keyIdentifier, securityToken);
                 samlSecurityToken.SamlStatements.Add(internalSamlSubjectStatement);
             }
 
-            //do a final validation on sign.
+            samlSecurityToken.SetSecurityKeys(subjectKeys.AsReadOnly());
+
+            // Verify the signature value against the resolved issuer key, then the reference digests.
+            Microsoft.IdentityModel.Tokens.SecurityKey issuerSigningKey = SamlTokenValidationParameters.GetIssuerSigningKey(samlSecurityToken.SigningToken);
+            if (issuerSigningKey == null)
+            {
+                throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new SecurityTokenException(SR.Format(SR.SAMLUnableToResolveSignatureKey, "issuer")));
+            }
+
+            assertion.Signature.Verify(issuerSigningKey, Microsoft.IdentityModel.Tokens.CryptoProviderFactory.Default);
             assertion.Signature.SignedInfo.Verify(Microsoft.IdentityModel.Tokens.CryptoProviderFactory.Default);
             return samlSecurityToken;
         }

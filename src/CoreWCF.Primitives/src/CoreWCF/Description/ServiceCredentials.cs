@@ -76,6 +76,11 @@ namespace CoreWCF.Description
             {
                 if(_identityConfiguration == null)
                 {
+                    if (_provider == null)
+                    {
+                        throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new InvalidOperationException(SR.Format(SR.ServiceCredentialsRequireServiceProvider)));
+                    }
+
                     _identityConfiguration = _provider.GetRequiredService<IdentityConfiguration>();
                 }
                 return _identityConfiguration;
@@ -113,6 +118,33 @@ namespace CoreWCF.Description
         {
             if (UseIdentityConfiguration)
             {
+                if (_provider == null)
+                {
+                    throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new InvalidOperationException(SR.Format(SR.ServiceCredentialsRequireServiceProvider)));
+                }
+
+                IdentityConfiguration identityConfiguration = IdentityConfiguration;
+                lock (identityConfiguration)
+                {
+                    if (!identityConfiguration.IsInitialized)
+                    {
+                        // Feed the service credentials' certificates into the identity configuration, then build the validators and resolvers from it.
+                        if (identityConfiguration.ServiceCertificate == null)
+                        {
+                            identityConfiguration.ServiceCertificate = ServiceCertificate.Certificate;
+                        }
+
+                        if (identityConfiguration.KnownIssuerCertificates == null
+                            && IssuedTokenAuthentication.KnownCertificates != null
+                            && IssuedTokenAuthentication.KnownCertificates.Count > 0)
+                        {
+                            identityConfiguration.KnownIssuerCertificates = new List<System.Security.Cryptography.X509Certificates.X509Certificate2>(IssuedTokenAuthentication.KnownCertificates);
+                        }
+
+                        identityConfiguration.Initialize();
+                    }
+                }
+
                 var list = new List<CookieTransform>
                 {
                     new DeflateCookieTransform(),

@@ -9672,6 +9672,12 @@
   <data name="UnsupportedNodeTypeInReader" xml:space="preserve">
     <value>The '{0}' node type with the '{1}' name is not supported.</value>
   </data>
+  <data name="HolderOfKeyFederationNotSupported" xml:space="preserve">
+    <value>Federation binding IssuedKeyType '{0}' is not supported. Only SecurityKeyType.BearerKey is currently supported with WS2007FederationHttpBinding.</value>
+  </data>
+  <data name="ServiceCredentialsRequireServiceProvider" xml:space="preserve">
+    <value>IdentityConfiguration and UseIdentityConfiguration require ServiceCredentials created by the service host. Set IdentityConfiguration explicitly or configure the credentials through the service's dependency injection container.</value>
+  </data>
   <data name="XmlTokenBufferIsEmpty" xml:space="preserve">
     <value>XmlTokenBuffer is empty.</value>
   </data>

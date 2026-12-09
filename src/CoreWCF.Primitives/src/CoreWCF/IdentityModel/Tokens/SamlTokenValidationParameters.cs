@@ -57,7 +57,16 @@ namespace CoreWCF.IdentityModel.Tokens
             //start of Issuer validation
             tokenValidationParams.IssuerValidator = IssuerValidate;
             tokenValidationParams.PropertyBag.Add(SAML_SECURITY_TOKEN, securityToken);
-            tokenValidationParams.SignatureValidator = SignValidator;
+            // The signature must be verified against the resolved issuer key, never against a key taken from the token itself.
+            MsIdentityTokens.SecurityKey issuerSigningKey = GetIssuerSigningKey(GetSigningToken(securityToken));
+            if (issuerSigningKey == null)
+            {
+                throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new MsIdentityTokens.SecurityTokenValidationException(SR.Format(SR.SamlSigningTokenNotFound)));
+            }
+
+            tokenValidationParams.RequireSignedTokens = true;
+            tokenValidationParams.IssuerSigningKey = issuerSigningKey;
+            tokenValidationParams.IssuerSigningKeyResolver = (token, securityToken2, kid, validationParameters) => new[] { issuerSigningKey };
             tokenValidationParams.ClockSkew = securityHandlerConfiguration.MaxClockSkew;
             return tokenValidationParams;
         }
@@ -86,17 +95,26 @@ namespace CoreWCF.IdentityModel.Tokens
             return true;
         }
 
-        private MsIdentityTokens.SecurityToken SignValidator(string token, TokenValidationParameters validationParameters)
+        private static SecurityToken GetSigningToken(SecurityToken samlToken)
         {
-            SecurityToken samlToken = (SecurityToken)validationParameters.PropertyBag[SAML_SECURITY_TOKEN];
-            if(samlToken is SamlSecurityToken)
+            return samlToken is SamlSecurityToken samlSecurityToken
+                ? samlSecurityToken.SigningToken
+                : (samlToken as Saml2SecurityToken)?.SigningToken;
+        }
+
+        internal static MsIdentityTokens.SecurityKey GetIssuerSigningKey(SecurityToken signingToken)
+        {
+            if (signingToken is X509SecurityToken x509SecurityToken)
             {
-                return ((SamlSecurityToken)samlToken).WrappedSamlSecurityToken;
+                return new MsIdentityTokens.X509SecurityKey(x509SecurityToken.Certificate);
             }
-            else
+
+            if (signingToken is RsaSecurityToken rsaSecurityToken)
             {
-                return ((Saml2SecurityToken)samlToken).WrappedSaml2SecurityToken;
+                return new MsIdentityTokens.RsaSecurityKey(rsaSecurityToken.Rsa);
             }
+
+            return null;
         }
 
         private string IssuerValidate(string issuer, MsIdentityTokens.SecurityToken securityToken, TokenValidationParameters validationParameters)

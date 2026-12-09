@@ -14,7 +14,7 @@ namespace CoreWCF.Security
     public sealed class FederatedMessageSecurityOverHttp
     {
         internal const bool DefaultNegotiateServiceCredential = true;
-        internal const SecurityKeyType DefaultIssuedKeyType = SecurityKeyType.SymmetricKey;
+        internal const SecurityKeyType DefaultIssuedKeyType = SecurityKeyType.BearerKey;
         internal const bool DefaultEstablishSecurityContext = true;
         private SecurityAlgorithmSuite _algorithmSuite;
         private SecurityKeyType _issuedKeyType;
@@ -76,6 +76,12 @@ namespace CoreWCF.Security
                (version.TrustVersion == TrustVersion.WSTrustFeb2005))
             {
                 throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new InvalidOperationException(SR.Format(SR.BearerKeyIncompatibleWithWSFederationHttpBinding)));
+            }
+
+            if (IssuedKeyType != SecurityKeyType.BearerKey)
+            {
+                // Server-side holder-of-key SAML token handling is not implemented yet.
+                throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new NotSupportedException(SR.Format(SR.HolderOfKeyFederationNotSupported, IssuedKeyType)));
             }
 
             if (isReliableSession && !EstablishSecurityContext)

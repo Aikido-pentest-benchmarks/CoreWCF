@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Security.Claims;
 using System.Xml;
 using CoreWCF.IdentityModel.Claims;
@@ -386,11 +385,7 @@ namespace CoreWCF.IdentityModel.Tokens
                     //
                     byte[] decodedCookie = ApplyTransforms(encodedCookie, false);
 
-                    using (MemoryStream ms = new MemoryStream(decodedCookie))
-                    {
-                        BinaryFormatter formatter = new BinaryFormatter();
-                        securityContextToken = formatter.Deserialize(ms) as SecurityToken;
-                    }
+                    securityContextToken = SessionSecurityToken.ReadFromCookie(decodedCookie);
 
                     SessionSecurityToken sessionToken = securityContextToken as SessionSecurityToken;
                     if (sessionToken != null && sessionToken.ContextId != contextId)
@@ -722,15 +717,7 @@ namespace CoreWCF.IdentityModel.Tokens
             if (!sessionToken.IsReferenceMode)
             {
                 dicWriter.WriteStartElement(CookieElementName, CookieNamespace);
-                byte[] cookie;
-
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    BinaryFormatter formatter = new BinaryFormatter();
-                    formatter.Serialize(ms, token);
-                    cookie = ms.ToArray();
-                }
-
+                byte[] cookie = sessionToken.WriteToCookie();
                 cookie = ApplyTransforms(cookie, true);
                 dicWriter.WriteBase64(cookie, 0, cookie.Length);
                 dicWriter.WriteEndElement();

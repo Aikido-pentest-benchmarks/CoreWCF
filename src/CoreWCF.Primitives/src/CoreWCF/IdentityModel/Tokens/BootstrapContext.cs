@@ -148,6 +148,79 @@ namespace CoreWCF.IdentityModel.Tokens
         #endregion
 
         /// <summary>
+        /// Serializes this context to bytes without using BinaryFormatter.
+        /// </summary>
+        internal byte[] ToBytes()
+        {
+            SerializationInfo info = new SerializationInfo(typeof(BootstrapContext), new FormatterConverter());
+            GetObjectData(info, new StreamingContext(StreamingContextStates.All));
+            using (MemoryStream ms = new MemoryStream())
+            {
+                using (BinaryWriter writer = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+                {
+                    if (info.MemberCount == 0)
+                    {
+                        writer.Write((char)0);
+                    }
+                    else
+                    {
+                        char type = info.GetChar(TokenTypeKey);
+                        writer.Write(type);
+                        if (type == ByteTokenType)
+                        {
+                            byte[] bytes = (byte[])info.GetValue(TokenKey, typeof(byte[]));
+                            writer.Write(bytes.Length);
+                            writer.Write(bytes);
+                        }
+                        else
+                        {
+                            writer.Write(info.GetString(TokenKey));
+                        }
+                    }
+                }
+
+                return ms.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Reads a context written by <see cref="ToBytes"/>.
+        /// </summary>
+        internal static BootstrapContext FromBytes(byte[] data)
+        {
+            SerializationInfo info = new SerializationInfo(typeof(BootstrapContext), new FormatterConverter());
+            using (MemoryStream ms = new MemoryStream(data))
+            using (BinaryReader reader = new BinaryReader(ms, System.Text.Encoding.UTF8))
+            {
+                char type = reader.ReadChar();
+                switch (type)
+                {
+                    case (char)0:
+                        return new BootstrapContext(info, new StreamingContext(StreamingContextStates.All));
+                    case ByteTokenType:
+                        int length = reader.ReadInt32();
+                        if (length < 0 || length > ms.Length - ms.Position)
+                        {
+                            throw new SerializationException("Invalid bootstrap context data.");
+                        }
+
+                        info.AddValue(TokenTypeKey, type);
+                        info.AddValue(TokenKey, reader.ReadBytes(length), typeof(byte[]));
+                        break;
+                    case SecurityTokenType:
+                    case StringTokenType:
+                        info.AddValue(TokenTypeKey, type);
+                        info.AddValue(TokenKey, reader.ReadString());
+                        break;
+                    default:
+                        throw new SerializationException("Invalid bootstrap context data.");
+                }
+            }
+
+            return new BootstrapContext(info, new StreamingContext(StreamingContextStates.All));
+        }
+
+        /// <summary>
         /// Gets the string that was passed in constructor. If a different constructor was used, will be null.
         /// </summary>
         public byte[] TokenBytes

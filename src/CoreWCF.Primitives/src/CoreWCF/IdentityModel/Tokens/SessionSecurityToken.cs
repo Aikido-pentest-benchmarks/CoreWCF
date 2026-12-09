@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -611,6 +610,26 @@ namespace CoreWCF.IdentityModel.Tokens
         /// </summary>
         public override DateTime ValidTo => _validTo;
 
+        /// <summary>
+        /// Serializes this token to the same binary form that <see cref="GetObjectData"/> produces, without using BinaryFormatter.
+        /// </summary>
+        internal byte[] WriteToCookie()
+        {
+            SerializationInfo info = new SerializationInfo(typeof(SessionSecurityToken), new FormatterConverter());
+            GetObjectData(info, new StreamingContext(StreamingContextStates.All));
+            return (byte[])info.GetValue(TokenKey, typeof(byte[]));
+        }
+
+        /// <summary>
+        /// Reads a token written by <see cref="WriteToCookie"/>.
+        /// </summary>
+        internal static SessionSecurityToken ReadFromCookie(byte[] cookie)
+        {
+            SerializationInfo info = new SerializationInfo(typeof(SessionSecurityToken), new FormatterConverter());
+            info.AddValue(TokenKey, cookie, typeof(byte[]));
+            return new SessionSecurityToken(info, new StreamingContext(StreamingContextStates.All));
+        }
+
         #region ISerializable Members
 
         public virtual void GetObjectData(SerializationInfo info, StreamingContext context)
@@ -913,11 +932,7 @@ namespace CoreWCF.IdentityModel.Tokens
                 dictionaryReader.ReadStartElement();
 
                 byte[] bytes = dictionaryReader.ReadContentAsBase64();
-                using (MemoryStream ms = new MemoryStream(bytes))
-                {
-                    BinaryFormatter formatter = new BinaryFormatter();
-                    identity.BootstrapContext = (BootstrapContext)formatter.Deserialize(ms);
-                }
+                identity.BootstrapContext = BootstrapContext.FromBytes(bytes);
 
                 dictionaryReader.ReadEndElement();
             }
@@ -1242,17 +1257,13 @@ namespace CoreWCF.IdentityModel.Tokens
                 dictionaryWriter.WriteEndElement();
             }
 
-            if (identity.BootstrapContext != null)
+            // Only CoreWCF's BootstrapContext is persisted. Arbitrary objects are never serialized, as that would require BinaryFormatter.
+            if (identity.BootstrapContext is BootstrapContext)
             {
                 dictionaryWriter.WriteStartElement(dictionary.BootstrapToken, dictionary.EmptyString);
                 
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    BinaryFormatter formatter = new BinaryFormatter();
-                    formatter.Serialize(ms, identity.BootstrapContext);
-                    byte[] bootstrapArray = ms.ToArray();
-                    dictionaryWriter.WriteBase64(bootstrapArray, 0, bootstrapArray.Length);
-                }
+                byte[] bootstrapArray = ((BootstrapContext)identity.BootstrapContext).ToBytes();
+                dictionaryWriter.WriteBase64(bootstrapArray, 0, bootstrapArray.Length);
 
                 dictionaryWriter.WriteEndElement(); // </BootstrapToken>
             }

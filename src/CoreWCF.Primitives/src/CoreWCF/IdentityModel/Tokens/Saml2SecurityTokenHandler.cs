@@ -37,7 +37,6 @@ namespace CoreWCF.IdentityModel.Tokens
         public Saml2SecurityTokenHandler()
             : this(new SamlSecurityTokenRequirement())
         {
-            _internalSaml2SecurityTokenHandler = new MSIdentityTokens.Saml2.Saml2SecurityTokenHandler();
         }
 
         /// <summary>
@@ -47,6 +46,7 @@ namespace CoreWCF.IdentityModel.Tokens
         public Saml2SecurityTokenHandler(SamlSecurityTokenRequirement samlSecurityTokenRequirement)
         {
             _samlSecurityTokenRequirement = samlSecurityTokenRequirement ?? throw DiagnosticUtility.ExceptionUtility.ThrowHelperArgumentNull(nameof(samlSecurityTokenRequirement));
+            _internalSaml2SecurityTokenHandler = new MSIdentityTokens.Saml2.Saml2SecurityTokenHandler();
         }
 
         /// <summary>
